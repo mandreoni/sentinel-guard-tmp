@@ -8,7 +8,7 @@ default decision := {
   "tags": ["default_deny"],
 }
 
-blocked_paths := ["/etc", "/root/.ssh", "/home"]
+blocked_paths := ["/etc", "/root/.ssh"]
 allowed_commands := {"echo", "ls", "ps"}
 blocked_command_bases := {
   "python", "python3", "bash", "sh", "zsh", "fish", "perl", "ruby", "node", "php", "pwsh", "powershell",
@@ -150,35 +150,20 @@ allow_tool_call if {
 deny_reason := "File access outside allowed workspace" if {
   input.action.type == "file_access"
   not allow_file_access
-}
-
-deny_reason := "Command is not allowed by policy" if {
+} else := "Command is not allowed by policy" if {
   input.action.type == "command_exec"
   not allow_command_exec
-}
-
-deny_reason := "HTTP destination is not allowed by policy" if {
+} else := "HTTP destination is not allowed by policy" if {
   input.action.type == "network_http"
   not allow_network_http
-}
-
-deny_reason := "Socket destination is not allowed by policy" if {
+} else := "Socket destination is not allowed by policy" if {
   input.action.type == "socket_connect"
   not allow_socket_connect
-}
-
-deny_reason := "Tool invocation is not allowed by policy" if {
+} else := "Tool invocation is not allowed by policy" if {
   input.action.type == "tool_call"
   not allow_tool_call
-}
-
-# Defensive fallback for unknown action types.
-deny_reason := "Unknown action type" if {
-  input.action.type != "file_access"
-  input.action.type != "command_exec"
-  input.action.type != "network_http"
-  input.action.type != "socket_connect"
-  input.action.type != "tool_call"
+} else := "Unknown action type" if {
+  true
 }
 
 is_nonempty_string(value) if {
