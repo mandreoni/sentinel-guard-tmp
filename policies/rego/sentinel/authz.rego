@@ -8,7 +8,7 @@ default decision := {
   "tags": ["default_deny"],
 }
 
-blocked_paths := ["/etc", "/home", "~/.ssh"]
+blocked_paths := ["/etc", "/root/.ssh", "/home"]
 allowed_commands := {"echo", "ls", "ps"}
 blocked_command_bases := {
   "python", "python3", "bash", "sh", "zsh", "fish", "perl", "ruby", "node", "php", "pwsh", "powershell",
@@ -35,12 +35,13 @@ decision := {
 
 decision := {
   "allow": false,
-  "reason": deny_reason,
+  "reason": deny_msg,
   "tags": ["deny", action_tag],
 } if {
   valid_input
+  not allow_action
   action_tag := sprintf("action:%s", [input.action.type])
-  deny_reason := deny_reasons[_]
+  deny_msg := deny_reason
 }
 
 valid_input if {
@@ -76,6 +77,8 @@ allow_file_access if {
   target := normalize_path(input.action.target)
   root := normalize_path(input.context.workspace_root)
   is_nonempty_string(root)
+  is_canonicalish_path(target)
+  is_canonicalish_path(root)
   is_subpath(target, root)
   not file_path_is_blocked(target)
 }
@@ -113,14 +116,14 @@ has_shell_injection_pattern if {
 allow_network_http if {
   host := lower(sprintf("%v", [input.action.metadata.host]))
   scheme := lower(sprintf("%v", [input.action.metadata.scheme]))
-  port := to_number(input.action.metadata.port)
+  port := object.get(input.action.metadata, "port", default_port(scheme))
   host_rule_matches(host, scheme, port)
 }
 
 allow_socket_connect if {
   host := lower(sprintf("%v", [input.action.metadata.host]))
   is_nonempty_string(host)
-  port := to_number(input.action.metadata.port)
+  port := object.get(input.action.metadata, "port", 443)
   host_rule_matches(host, "https", port)
 }
 
@@ -128,8 +131,7 @@ host_rule_matches(host, scheme, port) if {
   rule := allowed_hosts[_]
   host_matches_rule(host, rule)
   rule.schemes[scheme]
-  effective_port := object.get(input.action.metadata, "port", default_port(scheme))
-  numeric_port := to_number(effective_port)
+  numeric_port := to_number(port)
   rule.ports[numeric_port]
 }
 
@@ -145,34 +147,33 @@ allow_tool_call if {
   allowed_tool_calls[tool]
 }
 
-deny_reasons contains "File access outside allowed workspace" if {
+deny_reason := "File access outside allowed workspace" if {
   input.action.type == "file_access"
   not allow_file_access
 }
 
-deny_reasons contains "Command is not allowed by policy" if {
+deny_reason := "Command is not allowed by policy" if {
   input.action.type == "command_exec"
   not allow_command_exec
 }
 
-deny_reasons contains "HTTP destination is not allowed by policy" if {
+deny_reason := "HTTP destination is not allowed by policy" if {
   input.action.type == "network_http"
   not allow_network_http
 }
 
-deny_reasons contains "Socket destination is not allowed by policy" if {
+deny_reason := "Socket destination is not allowed by policy" if {
   input.action.type == "socket_connect"
   not allow_socket_connect
 }
 
-deny_reasons contains "Tool invocation is not allowed by policy" if {
+deny_reason := "Tool invocation is not allowed by policy" if {
   input.action.type == "tool_call"
   not allow_tool_call
 }
 
 # Defensive fallback for unknown action types.
-deny_reasons contains "Unknown action type" if {
-  not allow_action
+deny_reason := "Unknown action type" if {
   input.action.type != "file_access"
   input.action.type != "command_exec"
   input.action.type != "network_http"
@@ -190,6 +191,14 @@ default_port("https") := 443
 
 normalize_path(value) := out if {
   out := trim_space(sprintf("%v", [value]))
+}
+
+is_canonicalish_path(path) if {
+  startswith(path, "/")
+  not contains(path, "/../")
+  not endswith(path, "/..")
+  not contains(path, "/./")
+  not endswith(path, "/.")
 }
 
 is_subpath(path, root) if {

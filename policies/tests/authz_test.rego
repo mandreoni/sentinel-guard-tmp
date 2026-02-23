@@ -4,52 +4,52 @@ import rego.v1
 import data.sentinel.authz
 
 test_file_access_allow if {
-  input := {
+  req := {
     "action": {"type": "file_access", "target": "/workspace/project/a.txt"},
     "context": {"workspace_root": "/workspace/project"},
   }
-  authz.decision with input as input == {"allow": true, "reason": "Allowed by OPA policy", "tags": ["allow", "action:file_access"]}
+  authz.decision with input as req == {"allow": true, "reason": "Allowed by OPA policy", "tags": ["allow", "action:file_access"]}
 }
 
 test_file_access_deny_outside_workspace if {
-  input := {
+  req := {
     "action": {"type": "file_access", "target": "/etc/passwd"},
     "context": {"workspace_root": "/workspace/project"},
   }
-  result := authz.decision with input as input
+  result := authz.decision with input as req
   result.allow == false
   contains(lower(result.reason), "file")
 }
 
 test_file_access_deny_prefix_bypass_path if {
-  input := {
+  req := {
     "action": {"type": "file_access", "target": "/workspace/project-evil/secret.txt"},
     "context": {"workspace_root": "/workspace/project"},
   }
-  result := authz.decision with input as input
+  result := authz.decision with input as req
   result.allow == false
 }
 
 test_command_allow if {
-  input := {
+  req := {
     "action": {"type": "command_exec", "target": "ls -la", "args": ["ls", "-la"]},
     "context": {"workspace_root": "/workspace/project"},
   }
-  result := authz.decision with input as input
+  result := authz.decision with input as req
   result.allow
 }
 
 test_command_deny_shell_chain if {
-  input := {
+  req := {
     "action": {"type": "command_exec", "target": "ls && cat /etc/passwd", "args": ["ls", "&&", "cat"]},
     "context": {"workspace_root": "/workspace/project"},
   }
-  result := authz.decision with input as input
+  result := authz.decision with input as req
   result.allow == false
 }
 
 test_network_allow_openai_https if {
-  input := {
+  req := {
     "action": {
       "type": "network_http",
       "target": "https://api.openai.com/v1/models",
@@ -57,12 +57,12 @@ test_network_allow_openai_https if {
     },
     "context": {"workspace_root": "/workspace/project"},
   }
-  result := authz.decision with input as input
+  result := authz.decision with input as req
   result.allow
 }
 
 test_network_deny_wrong_host if {
-  input := {
+  req := {
     "action": {
       "type": "network_http",
       "target": "https://evil.com",
@@ -70,12 +70,12 @@ test_network_deny_wrong_host if {
     },
     "context": {"workspace_root": "/workspace/project"},
   }
-  result := authz.decision with input as input
+  result := authz.decision with input as req
   result.allow == false
 }
 
 test_tool_call_deny_unknown_tool if {
-  input := {
+  req := {
     "action": {
       "type": "tool_call",
       "tool": "danger_tool",
@@ -83,6 +83,6 @@ test_tool_call_deny_unknown_tool if {
     },
     "context": {"workspace_root": "/workspace/project"},
   }
-  result := authz.decision with input as input
+  result := authz.decision with input as req
   result.allow == false
 }
